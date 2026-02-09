@@ -29,6 +29,8 @@ type Props = {
   initialEmail?: string;
 };
 
+const RESEND_COOLDOWN_SECONDS = 60;
+
 function withVerifiedParam(path: string) {
   if (!path.startsWith('/login')) return path;
   const separator = path.includes('?') ? '&' : '?';
@@ -44,6 +46,7 @@ export default function EmailVerificationForm({
   const [sendMessage, setSendMessage] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
   const sendForm = useForm<EmailVerifySendValues>({
     resolver: zodResolver(emailVerifySendSchema),
@@ -63,7 +66,16 @@ export default function EmailVerificationForm({
     sendForm.reset({ email: initialEmail });
     confirmForm.reset({ email: initialEmail, code: '' });
     setSendMessage('인증 코드가 전송되었습니다. 이메일을 확인해주세요.');
+    setCooldown(RESEND_COOLDOWN_SECONDS);
   }, [confirmForm, initialEmail, sendForm]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   const onSend = useCallback(
     async (values: EmailVerifySendValues) => {
@@ -76,6 +88,7 @@ export default function EmailVerificationForm({
         setEmailTarget(values.email);
         confirmForm.reset({ email: values.email, code: '' });
         setSendMessage('인증 코드가 전송되었습니다. 이메일을 확인해주세요.');
+        setCooldown(RESEND_COOLDOWN_SECONDS);
         return;
       }
       setSendError(res.message);
@@ -117,6 +130,14 @@ export default function EmailVerificationForm({
   } = confirmForm;
 
   const isCodeSent = Boolean(emailTarget);
+  const isCooldownActive = isCodeSent && cooldown > 0;
+  const sendButtonLabel = isSending
+    ? '코드 전송 중...'
+    : isCodeSent
+      ? isCooldownActive
+        ? `재전송 (${cooldown}초)`
+        : '인증 코드 재전송'
+      : '인증 코드 보내기';
 
   return (
     <div className="space-y-6">
@@ -157,13 +178,18 @@ export default function EmailVerificationForm({
             </div>
           )}
 
-          <Button type="submit" disabled={isSending} className="h-11 w-full font-medium">
-            {isSending
-              ? '코드 전송 중...'
-              : isCodeSent
-                ? '인증 코드 재전송'
-                : '인증 코드 보내기'}
+          <Button
+            type="submit"
+            disabled={isSending || isCooldownActive}
+            className="h-11 w-full font-medium"
+          >
+            {sendButtonLabel}
           </Button>
+          {isCooldownActive && (
+            <p className="text-xs text-slate-500">
+              재전송은 {cooldown}초 후에 가능합니다.
+            </p>
+          )}
         </form>
       </Form>
 

@@ -46,6 +46,9 @@ function resolveEmailVerifyMessage(
   if (res.status === 409) {
     return body?.message ?? '이미 인증이 완료된 이메일입니다.';
   }
+  if (res.status === 429 || body?.code === 'CMN-429') {
+    return '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
+  }
   if (res.status === 400) {
     return body?.message ?? '요청 정보를 확인해주세요.';
   }
@@ -69,6 +72,9 @@ function resolvePasswordResetMessage(res: Response, body: ApiErrorBody | null): 
     return PASSWORD_RESET_ERROR_MESSAGES[code];
   }
   const firstError = body?.errors?.[0]?.reason;
+  if (res.status === 429 || body?.code === 'CMN-429') {
+    return '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
+  }
   if (res.status === 400 && firstError) {
     return firstError;
   }

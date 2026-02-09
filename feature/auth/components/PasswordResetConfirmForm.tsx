@@ -16,7 +16,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { confirmPasswordReset } from '@/feature/auth/api';
+import { confirmPasswordReset, requestPasswordReset } from '@/feature/auth/api';
 import {
   passwordResetConfirmSchema,
   type PasswordResetConfirmValues,
@@ -27,14 +27,20 @@ type Props = {
   showRequestedMessage?: boolean;
 };
 
+const RESEND_COOLDOWN_SECONDS = 60;
+
 export default function PasswordResetConfirmForm({
   initialEmail,
   showRequestedMessage = false,
 }: Props) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [isResending, setIsResending] = useState(false);
 
   const form = useForm<PasswordResetConfirmValues>({
     resolver: zodResolver(passwordResetConfirmSchema),
@@ -56,6 +62,40 @@ export default function PasswordResetConfirmForm({
       confirmPassword: '',
     });
   }, [form, initialEmail]);
+
+  useEffect(() => {
+    if (!showRequestedMessage) return;
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+  }, [showRequestedMessage]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const handleResend = useCallback(async () => {
+    const emailValue = form.getValues('email');
+    if (!emailValue) {
+      setResendError('이메일을 입력해주세요.');
+      return;
+    }
+
+    setResendError(null);
+    setResendMessage(null);
+    setIsResending(true);
+    const res = await requestPasswordReset({ email: emailValue });
+    setIsResending(false);
+
+    if (res.ok) {
+      setResendMessage('재설정 코드가 전송되었습니다. 이메일을 확인해주세요.');
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      return;
+    }
+    setResendError(res.message);
+  }, [form]);
 
   const onSubmit = useCallback(
     async (values: PasswordResetConfirmValues) => {
@@ -80,6 +120,13 @@ export default function PasswordResetConfirmForm({
     control,
     formState: { isSubmitting },
   } = form;
+
+  const isCooldownActive = cooldown > 0;
+  const resendLabel = isResending
+    ? '재전송 중...'
+    : isCooldownActive
+      ? `재전송 (${cooldown}초)`
+      : '코드 재전송';
 
   return (
     <Form {...form}>
@@ -136,6 +183,32 @@ export default function PasswordResetConfirmForm({
             </FormItem>
           )}
         />
+
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResend}
+            disabled={isResending || isCooldownActive}
+            className="self-end"
+          >
+            {resendLabel}
+          </Button>
+          {isCooldownActive && (
+            <p className="text-xs text-slate-500">재전송은 {cooldown}초 후에 가능합니다.</p>
+          )}
+          {resendMessage && (
+            <p className="text-xs text-emerald-600" aria-live="polite">
+              {resendMessage}
+            </p>
+          )}
+          {resendError && (
+            <p className="text-xs text-red-600" aria-live="polite">
+              {resendError}
+            </p>
+          )}
+        </div>
 
         <FormField
           control={control}
