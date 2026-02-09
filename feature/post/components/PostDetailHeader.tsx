@@ -1,14 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, MapPin, Clock, Heart, Eye } from 'lucide-react';
+import { ArrowLeft, MapPin, Clock, Heart, Eye, EyeOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { PostResponse } from '@/feature/post/types';
 import { Button } from '@/components/ui/button';
 import { usePostActions } from '@/feature/post/hooks/usePostActions';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { likePost } from '@/feature/post/api';
+import { activatePost, likePost } from '@/feature/post/api';
 
 interface PostDetailHeaderProps {
   post: PostResponse;
@@ -30,6 +30,8 @@ export default function PostDetailHeader({ post, isOwner }: PostDetailHeaderProp
   const [likeCount, setLikeCount] = useState(post.likeCount ?? 0);
   const [isLiked, setIsLiked] = useState(post.isLikedByCurrentUser ?? false);
   const [isLiking, setIsLiking] = useState(false);
+  const [status, setStatus] = useState(post.status ?? 'ACTIVE');
+  const [isActivating, setIsActivating] = useState(false);
   const { goEdit, confirmDelete, doDelete, showDeleteDialog, setShowDeleteDialog } = usePostActions(
     {
       postId: post.id,
@@ -65,6 +67,29 @@ export default function PostDetailHeader({ post, isOwner }: PostDetailHeaderProp
 
   const isEdited: boolean = Boolean(post.updatedAt && post.updatedAt !== post.createdAt);
   const editedAtText: string = isEdited ? formatDate(post.updatedAt!) : '';
+  const canActivate = isOwner && status !== 'ACTIVE';
+  const statusLabel = status === 'DELETED' ? '삭제됨' : '숨김';
+
+  const handleActivate = async () => {
+    if (!canActivate || isActivating) return;
+    setIsActivating(true);
+    const res = await activatePost(post.id);
+    if (!res.ok) {
+      if (res.status === 401) {
+        toast.error('로그인이 필요합니다. 로그인 후 다시 시도해주세요.');
+      } else if (res.status === 403) {
+        toast.error('게시글 활성화 권한이 없습니다.');
+      } else {
+        toast.error(res.message ?? '게시글 활성화 실패');
+      }
+      setIsActivating(false);
+      return;
+    }
+    setStatus('ACTIVE');
+    toast.success('게시글이 활성화되었습니다.');
+    router.refresh();
+    setIsActivating(false);
+  };
 
   return (
     <>
@@ -81,6 +106,11 @@ export default function PostDetailHeader({ post, isOwner }: PostDetailHeaderProp
 
             {isOwner && (
               <div className="flex items-center gap-2">
+                {canActivate && (
+                  <Button variant="outline" onClick={handleActivate} disabled={isActivating}>
+                    {isActivating ? '활성화 중...' : '활성화'}
+                  </Button>
+                )}
                 <Button variant="outline" onClick={goEdit}>
                   수정
                 </Button>
@@ -90,7 +120,15 @@ export default function PostDetailHeader({ post, isOwner }: PostDetailHeaderProp
               </div>
             )}
           </div>
-          <h1 className="mb-4 text-3xl font-bold text-balance text-slate-900">{post.title}</h1>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <h1 className="text-3xl font-bold text-balance text-slate-900">{post.title}</h1>
+            {status !== 'ACTIVE' && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+                <EyeOff className="h-3 w-3" />
+                {statusLabel}
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
             {post.region && (
