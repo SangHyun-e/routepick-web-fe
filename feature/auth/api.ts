@@ -6,6 +6,7 @@ import {
   LoginPayload,
   PasswordResetConfirmPayload,
   PasswordResetRequestPayload,
+  SessionInfo,
   SignUpPayload,
   SignUpResponse,
 } from '@/feature/auth/types';
@@ -108,6 +109,52 @@ export async function logout(): Promise<void> {
     credentials: 'include',
     cache: 'no-store',
   });
+}
+
+export async function logoutAll(): Promise<ApiResult<void>> {
+  const res = await bffFetch('/api/proxy/auth/logout-all', {
+    method: 'POST',
+    cache: 'no-store',
+  });
+
+  if (res.ok) return { ok: true, data: undefined };
+  const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  return {
+    ok: false,
+    status: res.status,
+    message: err?.message ?? '모든 기기 로그아웃에 실패했습니다.',
+  };
+}
+
+export async function listSessions(): Promise<ApiResult<SessionInfo[]>> {
+  const res = await bffFetch('/api/proxy/auth/sessions/', { cache: 'no-store' });
+
+  if (res.ok) {
+    const data = (await res.json().catch(() => [])) as SessionInfo[];
+    return { ok: true, data };
+  }
+
+  const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  return {
+    ok: false,
+    status: res.status,
+    message: err?.message ?? '세션 목록을 불러오지 못했습니다.',
+  };
+}
+
+export async function revokeSession(tokenId: string): Promise<ApiResult<void>> {
+  const res = await bffFetch(`/api/proxy/auth/sessions/${tokenId}`, {
+    method: 'DELETE',
+    cache: 'no-store',
+  });
+
+  if (res.ok) return { ok: true, data: undefined };
+  const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  return {
+    ok: false,
+    status: res.status,
+    message: err?.message ?? '세션 해제에 실패했습니다.',
+  };
 }
 
 export async function signUp(payload: SignUpPayload): Promise<ApiResult<SignUpResponse>> {
